@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>フォークリフト 型式デコーダー</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --line:#e3e8ef; --txt:#1f2937; --sub:#6b7280;
+    --gen:#2563eb; --kind:#0d9488; --fuel:#ea580c; --spec:#7c3aed; --ton:#16a34a; --model:#db2777; --unknown:#9ca3af;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+    line-height:1.6;-webkit-text-size-adjust:100%;}
+  .wrap{max-width:860px;margin:0 auto;padding:18px 16px 60px;}
+  header h1{font-size:1.35rem;margin:.2em 0 .1em;}
+  header p{margin:0 0 18px;color:var(--sub);font-size:.9rem;}
+
+  .makers{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+  .makers button{border:1px solid var(--line);background:#fff;color:var(--txt);
+    padding:8px 14px;border-radius:999px;font-size:.95rem;cursor:pointer;transition:.15s;}
+  .makers button:hover{border-color:#9ca3af;}
+  .makers button.active{background:#111827;color:#fff;border-color:#111827;}
+
+  .inputrow{display:flex;gap:8px;margin-bottom:10px;}
+  #model{flex:1;font-size:1.6rem;letter-spacing:.05em;padding:12px 14px;
+    border:2px solid var(--line);border-radius:12px;text-transform:uppercase;
+    width:100%;outline:none;}
+  #model:focus{border-color:var(--gen);}
+
+  .examples{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+  .examples span{font-size:.85rem;color:var(--sub);align-self:center;margin-right:2px;}
+  .examples button{border:1px dashed var(--line);background:#fff;color:var(--sub);
+    padding:4px 10px;border-radius:8px;font-size:.85rem;cursor:pointer;}
+  .examples button:hover{color:var(--txt);border-color:#9ca3af;}
+
+  .caveat{background:#fffbeb;border:1px solid #fde68a;color:#92400e;
+    padding:8px 12px;border-radius:8px;font-size:.85rem;margin:6px 0 0;display:none;}
+
+  .result{margin-top:18px;}
+  .segments{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;}
+  .seg{background:var(--card);border:1px solid var(--line);border-top-width:4px;
+    border-radius:10px;padding:8px 12px;min-width:74px;text-align:center;flex:0 0 auto;}
+  .seg .chars{font-size:1.5rem;font-weight:700;line-height:1.2;}
+  .seg .lab{font-size:.72rem;font-weight:700;margin-top:4px;}
+  .seg .det{font-size:.82rem;color:var(--txt);margin-top:2px;}
+  .seg.gen{border-top-color:var(--gen);} .seg.gen .lab{color:var(--gen);}
+  .seg.kind{border-top-color:var(--kind);} .seg.kind .lab{color:var(--kind);}
+  .seg.fuel{border-top-color:var(--fuel);} .seg.fuel .lab{color:var(--fuel);}
+  .seg.spec{border-top-color:var(--spec);} .seg.spec .lab{color:var(--spec);}
+  .seg.ton{border-top-color:var(--ton);} .seg.ton .lab{color:var(--ton);}
+  .seg.model{border-top-color:var(--model);} .seg.model .lab{color:var(--model);}
+  .seg.unknown{border-top-color:var(--unknown);background:#f9fafb;} .seg.unknown .lab{color:var(--unknown);}
+
+  .summary{background:#111827;color:#fff;border-radius:12px;padding:14px 16px;font-size:1.05rem;}
+  .summary .em{color:#fbbf24;font-weight:700;}
+  .placeholder{color:var(--sub);padding:18px 0;}
+
+  .ref{margin-top:30px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;}
+  .ref h2{font-size:1rem;margin:0 0 10px;}
+  .ref table{width:100%;border-collapse:collapse;font-size:.9rem;}
+  .ref td{border-bottom:1px solid var(--line);padding:7px 4px;vertical-align:top;}
+  .ref td:first-child{white-space:nowrap;font-weight:700;color:var(--gen);width:1%;padding-right:14px;}
+  .ref .note{color:var(--sub);font-size:.82rem;margin-top:8px;}
+  footer{margin-top:24px;color:var(--sub);font-size:.78rem;text-align:center;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🚜 フォークリフト 型式デコーダー</h1>
+    <p>型式を入力すると、各文字の意味を自動で分解して解説します。</p>
+  </header>
+
+  <div class="makers" id="makers">
+    <button data-m="auto" class="active">自動判定</button>
+    <button data-m="toyota">トヨタ</button>
+    <button data-m="nissan">ニッサン</button>
+    <button data-m="nichiyu">ニチユ</button>
+    <button data-m="sumitomo">住友</button>
+    <button data-m="komatsu">小松</button>
+  </div>
+
+  <div class="inputrow">
+    <input id="model" type="text" inputmode="latin" autocomplete="off"
+           placeholder="例: 7FG10" value="7FG10">
+  </div>
+
+  <div class="examples">
+    <span>例：</span>
+    <button data-ex="7FG10|toyota">7FG10</button>
+    <button data-ex="7FBR10|toyota">7FBR10</button>
+    <button data-ex="NHJ01MA15|nissan">NHJ01MA15</button>
+    <button data-ex="FBR15-63|nichiyu">FBR15-63</button>
+    <button data-ex="FG15VIII|sumitomo">FG15VIII</button>
+    <button data-ex="FG15-16|komatsu">FG15-16</button>
+  </div>
+
+  <div class="caveat" id="caveat"></div>
+
+  <div class="result" id="result"></div>
+
+  <div class="ref" id="ref"></div>
+
+  <footer>フジ自動車工業 — 社内用 / 型式の付け方は年式・機種により例外があります。最終判断は銘板でご確認ください。</footer>
+</div>
+
+<script>
+/* ===== 共通ヘルパー ===== */
+function normalize(s){
+  return (s||"")
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
+    .replace(/[－ー―‐]/g,"-")
+    .toUpperCase()
+    .replace(/[^A-Z0-9\-]/g,"");
+}
+function seg(text,lab,det,type){return {text,lab,det,type};}
+function ton(n){return (parseInt(n,10)/10).toFixed(1)+"屯";}
+function roman2num(r){
+  const m={I:1,V:5,X:10,L:50};let t=0;
+  for(let i=0;i<r.length;i++){const c=m[r[i]],nx=m[r[i+1]];t+=(nx&&c<nx)?-c:c;}
+  return t;
+}
+function consumer(s){
+  let rest=s;
+  return {
+    eat(re){const m=rest.match(re); if(m){rest=rest.slice(m[0].length); return m[0];} return null;},
+    get rest(){return rest;}
+  };
+}
+
+/* ===== メーカー別パーサー ===== */
+const FUEL={G:"ガソリンエンジン車",D:"ディーゼルエンジン車",B:"バッテリー車"};
+
+function parseToyota(s){
+  const c=consumer(s),sg=[];
+  let g=c.eat(/^\d+/); if(g) sg.push(seg(g,"代数",parseInt(g,10)+"代目",`gen`));
+  let k=c.eat(/^[FS]/); if(k) sg.push(seg(k,"車種",k==="F"?"フォークリフト":"ショベル車","kind"));
+  let f=c.eat(/^[GDB]/); if(f) sg.push(seg(f,"駆動",FUEL[f],"fuel"));
+  let r=c.eat(/^R/); if(r) sg.push(seg(r,"仕様","リーチ車","spec"));
+  let e=c.eat(/^E/); if(e) sg.push(seg(e,"仕様","三輪車","spec"));
+  let t=c.eat(/^\d+/); if(t) sg.push(seg(t,"屯数",ton(t),"ton"));
+  rest(c,sg); return sg;
+}
+function parseNissan(s){
+  const c=consumer(s),sg=[];
+  let a=c.eat(/^[NH]/); if(a) sg.push(seg(a,"区分",a==="N"?"小型特殊車":"大型特殊車(Hはバッテリー車)","kind"));
+  let pre=c.eat(/^[A-Z]+/); if(pre) sg.push(seg(pre,"機種記号","シリーズ・機種記号","spec"));
+  let ser=c.eat(/^\d+/); if(ser){const n=parseInt(ser,10); sg.push(seg(ser,"屯系",n+"屯系","gen"));}
+  let m=c.eat(/^M/); if(m) sg.push(seg(m,"変速","ミッション(手動)","fuel"));
+  let at=c.eat(/^A/); if(at) sg.push(seg(at,"変速","オートマチック","fuel"));
+  let t=c.eat(/^\d+/); if(t) sg.push(seg(t,"屯数",ton(t),"ton"));
+  rest(c,sg); return sg;
+}
+function parseNichiyu(s){
+  const c=consumer(s),sg=[];
+  let k=c.eat(/^F/); if(k) sg.push(seg(k,"車種","フォークリフト","kind"));
+  let f=c.eat(/^[BGD]/); if(f) sg.push(seg(f,"駆動",FUEL[f],"fuel"));
+  let r=c.eat(/^[RC]/); if(r) sg.push(seg(r,"仕様",r==="R"?"リーチ式":"カウンタ式","spec"));
+  let t=c.eat(/^\d+/); if(t) sg.push(seg(t,"屯数",ton(t),"ton"));
+  let mo=c.eat(/^-?\d+/); if(mo) sg.push(seg(mo,"型式",mo.replace(/^-/,"")+"型","model"));
+  rest(c,sg); return sg;
+}
+function parseSumitomo(s){
+  const c=consumer(s),sg=[];
+  let k=c.eat(/^F/); if(k) sg.push(seg(k,"車種","フォークリフト","kind"));
+  let f=c.eat(/^[GDB]/); if(f) sg.push(seg(f,"駆動",FUEL[f],"fuel"));
+  let t=c.eat(/^\d+/); if(t) sg.push(seg(t,"屯数",ton(t),"ton"));
+  let ro=c.eat(/^[IVXL]+/); if(ro) sg.push(seg(ro,"型式",roman2num(ro)+"型","model"));
+  rest(c,sg); return sg;
+}
+function parseKomatsu(s){
+  const c=consumer(s),sg=[];
+  let k=c.eat(/^F/); if(k) sg.push(seg(k,"車種","フォークリフト","kind"));
+  let f=c.eat(/^[GDB]/); if(f) sg.push(seg(f,"駆動",FUEL[f],"fuel"));
+  let t=c.eat(/^\d+/); if(t) sg.push(seg(t,"屯数",ton(t),"ton"));
+  let mo=c.eat(/^-?\d+/); if(mo) sg.push(seg(mo,"型式",mo.replace(/^-/,"")+"型","model"));
+  rest(c,sg); return sg;
+}
+function rest(c,sg){ if(c.rest) sg.push(seg(c.rest,"不明","判別できない記号","unknown")); }
+
+const PARSERS={toyota:parseToyota,nissan:parseNissan,nichiyu:parseNichiyu,sumitomo:parseSumitomo,komatsu:parseKomatsu};
+const NAMES={toyota:"トヨタ",nissan:"ニッサン",nichiyu:"ニチユ",sumitomo:"住友",komatsu:"小松"};
+
+/* ===== 自動判定 ===== */
+function detect(s){
+  if(/^\d+[FS]/.test(s)) return "toyota";
+  if(/^F[BGD]?R/.test(s)) return "nichiyu";
+  if(/^F.*[IVXL]+$/.test(s) && !s.includes("-")) return "sumitomo";
+  if(/^F.*-/.test(s)) return "komatsu";
+  if(/^F/.test(s)) return "sumitomo";
+  if(/^[NH]/.test(s)) return "nissan";
+  return "toyota";
+}
+
+/* ===== 早見表データ ===== */
+const REF={
+  toyota:[["数字","モデルチェンジの回数（代数）　例: 7 = 7代目"],
+          ["F / S","F = フォークリフト　／　S = ショベル車"],
+          ["G / D / B","G = ガソリン　／　D = ディーゼル　／　B = バッテリー"],
+          ["R / E","R = リーチ車（カウンタ式は無し）　／　FBE = 三輪車"],
+          ["数字","屯数　例: 10 = 1.0屯"]],
+  nissan:[["N / H","N = 小型特殊車（Hはバッテリー車）　／　H = 大型特殊車"],
+          ["01 / 02","1屯系 / 2屯系"],
+          ["M / A","M = ミッション　／　A = オートマチック"],
+          ["末尾数字","屯数"]],
+  nichiyu:[["F","フォークリフト"],["B","バッテリー車"],["R","リーチ式"],
+           ["数字","屯数　例: 15 = 1.5屯"],["-数字","型式　例: -63"]],
+  sumitomo:[["F","フォークリフト"],["G","ガソリン車"],
+            ["数字","屯数　例: 15 = 1.5屯"],["ローマ数字","型式　例: Ⅷ = 8型"]],
+  komatsu:[["F","フォークリフト"],["G / B","G = ガソリン車　／　B = バッテリー車"],
+           ["数字","屯数　例: 15 = 1.5屯"],["-数字","型式　例: -16"]]
+};
+const REFNOTE={ nissan:"※ ニッサンは型式の付け方が複雑で例外が多いため、参考表示です。" };
+
+/* ===== 画面更新 ===== */
+let current="auto";
+const $model=document.getElementById("model");
+const $result=document.getElementById("result");
+const $ref=document.getElementById("ref");
+const $caveat=document.getElementById("caveat");
+
+function render(){
+  const raw=normalize($model.value);
+  let maker = current==="auto" ? (raw?detect(raw):null) : current;
+
+  // 注意書き
+  if(maker==="nissan"){ $caveat.style.display="block";
+    $caveat.textContent="ニッサンは型式の付け方が複雑で例外が多いため、参考表示です。最終判断は銘板でご確認ください。"; }
+  else { $caveat.style.display="none"; }
+
+  if(!raw){ $result.innerHTML='<div class="placeholder">上の欄に型式を入力してください。</div>'; renderRef(maker); return; }
+
+  const sg=PARSERS[maker](raw);
+  const cards=sg.map(s=>`<div class="seg ${s.type}">
+      <div class="chars">${s.text}</div>
+      <div class="lab">${s.lab}</div>
+      <div class="det">${s.det}</div></div>`).join("");
+
+  const parts=sg.filter(s=>s.type!=="unknown").map(s=>s.det);
+  let shiki="";
+  const joined=parts.join("");
+  if(joined.includes("リーチ")) shiki="（リーチ式）";
+  else if(joined.includes("三輪")) shiki="";
+  else if(joined.includes("フォークリフト")) shiki="（カウンタ式）";
+
+  const summary=`<div class="summary">
+      <span class="em">${current==="auto"?NAMES[maker]+"として解釈":NAMES[maker]} ${raw}</span><br>
+      ＝ ${parts.join(" ・ ")} ${shiki}</div>`;
+
+  $result.innerHTML=`<div class="segments">${cards}</div>${summary}`;
+  renderRef(maker);
+}
+
+function renderRef(maker){
+  if(!maker) maker="toyota";
+  const rows=REF[maker].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
+  const note=REFNOTE[maker]?`<p class="note">${REFNOTE[maker]}</p>`:"";
+  $ref.innerHTML=`<h2>📖 ${NAMES[maker]} の型式ルール</h2><table>${rows}</table>${note}`;
+}
+
+/* ===== イベント ===== */
+document.querySelectorAll("#makers button").forEach(b=>{
+  b.addEventListener("click",()=>{
+    document.querySelectorAll("#makers button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active"); current=b.dataset.m; render();
+  });
+});
+document.querySelectorAll(".examples button").forEach(b=>{
+  b.addEventListener("click",()=>{
+    const [val,mk]=b.dataset.ex.split("|");
+    $model.value=val; current=mk;
+    document.querySelectorAll("#makers button").forEach(x=>x.classList.toggle("active",x.dataset.m===mk));
+    render();
+  });
+});
+$model.addEventListener("input",render);
+
+/* URLで初期表示を指定（例: #nissan:NHJ01MA15） */
+if(location.hash){
+  const [mk,val]=decodeURIComponent(location.hash.slice(1)).split(":");
+  if(val) $model.value=val;
+  if(mk){ current=mk;
+    document.querySelectorAll("#makers button").forEach(x=>x.classList.toggle("active",x.dataset.m===current)); }
+}
+render();
+</script>
+</body>
+</html>
